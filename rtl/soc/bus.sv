@@ -14,15 +14,13 @@ module bus (
   input  mem_out_type ram_out,
   input  mem_out_type spi_out,
   input  mem_out_type clint_out,
-  input  mem_out_type uart_rx_out,
-  input  mem_out_type uart_tx_out,
+  input  mem_out_type uart_out,
   output mem_in_type  rom_in,
   output mem_in_type  tim_in,
   output mem_in_type  ram_in,
   output mem_in_type  spi_in,
   output mem_in_type  clint_in,
-  output mem_in_type  uart_rx_in,
-  output mem_in_type  uart_tx_in
+  output mem_in_type  uart_in
 );
   timeunit 1ns; timeprecision 1ps;
 
@@ -34,14 +32,13 @@ module bus (
 
   always_comb begin
 
-    rom_in     = init_mem_in;
-    ram_in     = init_mem_in;
-    tim_in     = init_mem_in;
-    spi_in     = init_mem_in;
-    clint_in   = init_mem_in;
-    error_in   = init_mem_in;
-    uart_rx_in = init_mem_in;
-    uart_tx_in = init_mem_in;
+    rom_in   = init_mem_in;
+    ram_in   = init_mem_in;
+    tim_in   = init_mem_in;
+    spi_in   = init_mem_in;
+    clint_in = init_mem_in;
+    error_in = init_mem_in;
+    uart_in  = init_mem_in;
 
     if (memory_in.mem_valid & ~|(ROM_BASE ^ (memory_in.mem_addr & ROM_MASK))) begin
       rom_in             = memory_in;
@@ -68,15 +65,10 @@ module bus (
       clint_in.mem_addr  = memory_in.mem_addr & ~CLINT_BASE;
       error_in.mem_valid = 0;
     end
-    if (memory_in.mem_valid & ~|(UART_RX_BASE ^ (memory_in.mem_addr & UART_RX_MASK))) begin
-      uart_rx_in          = memory_in;
-      uart_rx_in.mem_addr = memory_in.mem_addr & ~UART_RX_BASE;
-      error_in.mem_valid  = 0;
-    end
-    if (memory_in.mem_valid & ~|(UART_TX_BASE ^ (memory_in.mem_addr & UART_TX_MASK))) begin
-      uart_tx_in          = memory_in;
-      uart_tx_in.mem_addr = memory_in.mem_addr & ~UART_TX_BASE;
-      error_in.mem_valid  = 0;
+    if (memory_in.mem_valid & ~|(UART_BASE ^ (memory_in.mem_addr & UART_MASK))) begin
+      uart_in            = memory_in;
+      uart_in.mem_addr   = memory_in.mem_addr & ~UART_MASK;
+      error_in.mem_valid = 0;
     end
 
     memory_out = init_mem_out;
@@ -99,11 +91,8 @@ module bus (
     if (error_out.mem_ready == 1) begin
       memory_out = error_out;
     end
-    if (uart_rx_out.mem_ready == 1) begin
-      memory_out = uart_rx_out;
-    end
-    if (uart_tx_out.mem_ready == 1) begin
-      memory_out = uart_tx_out;
+    if (uart_out.mem_ready == 1) begin
+      memory_out = uart_out;
     end
 
   end
