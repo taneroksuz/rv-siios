@@ -1,5 +1,6 @@
 package tim_wires;
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   import configure::*;
 
@@ -29,7 +30,8 @@ module tim_ram (
   input  tim_ram_in_type  tim_ram_in,
   output tim_ram_out_type tim_ram_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   logic             we;
   logic [      7:0] q0;
@@ -88,7 +90,8 @@ module tim_ctrl (
   input  mem_in_type      tim_in,
   output mem_out_type     tim_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   typedef struct packed {
     logic [TADDR-1:0] did;
@@ -148,7 +151,8 @@ module tim (
   input  mem_in_type  tim_in,
   output mem_out_type tim_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   tim_ram_in_type  dvec_in;
   tim_ram_out_type dvec_out;

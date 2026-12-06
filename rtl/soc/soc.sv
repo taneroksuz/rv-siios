@@ -15,7 +15,8 @@ module soc (
   output mem_in_type  ram_in
 );
 
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   mem_in_type imemory_in;
   mem_in_type dmemory_in;

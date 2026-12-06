@@ -1,5 +1,6 @@
 package buffer_wires;
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   import configure::*;
 
@@ -33,7 +34,8 @@ module buffer_reg (
   input  buffer_reg_in_type  buffer_reg_in,
   output buffer_reg_out_type buffer_reg_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   logic [16:0] buffer_reg_array0[0:BUFFER_DEPTH-1] = '{default: '0};
   logic [16:0] buffer_reg_array1[0:BUFFER_DEPTH-1] = '{default: '0};
@@ -70,7 +72,8 @@ module buffer_ctrl (
   input  buffer_reg_out_type buffer_reg_out,
   output buffer_reg_in_type  buffer_reg_in
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   localparam W     = BDEPTH + 1;
   localparam TOTAL = 2 * (BUFFER_DEPTH - 2);
@@ -254,7 +257,8 @@ module buffer (
   input  buffer_in_type  buffer_in,
   output buffer_out_type buffer_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   buffer_reg_in_type  buffer_reg_in;
   buffer_reg_out_type buffer_reg_out;

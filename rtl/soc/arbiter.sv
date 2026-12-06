@@ -11,7 +11,8 @@ module arbiter (
   output mem_in_type  mem_in,
   input  mem_out_type mem_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   localparam [1:0] no_access    = 0;
   localparam [1:0] instr_access = 1;

@@ -27,7 +27,8 @@ module execute_stage (
   output execute_out_type           y,
   output execute_out_type           q
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   execute_reg_type r, rin;
   execute_reg_type v;

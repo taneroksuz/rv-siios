@@ -7,7 +7,8 @@ module register (
   input  register_write_in_type register_win,
   output register_out_type      register_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   logic [31:0] reg_file[0:31] = '{default: '0};
 

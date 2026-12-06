@@ -14,7 +14,8 @@ module cpu (
   input  logic        [ 0:0] mtip,
   input  logic        [63:0] mtime
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   agu_in_type                 agu_in;
   agu_out_type                agu_out;

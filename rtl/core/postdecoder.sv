@@ -5,7 +5,8 @@ module postdecoder (
   input  postdecoder_in_type  postdecoder_in,
   output postdecoder_out_type postdecoder_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   logic [31:0] instr;
   logic [31:0] mcounteren;

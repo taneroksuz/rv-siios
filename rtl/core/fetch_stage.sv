@@ -29,7 +29,8 @@ module fetch_stage (
   output fetch_out_type              y,
   output fetch_out_type              q
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   fetch_reg_type r, rin;
   fetch_reg_type v;

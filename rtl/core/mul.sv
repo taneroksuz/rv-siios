@@ -9,7 +9,8 @@ module mul #(
   input  mul_in_type  mul_in,
   output mul_out_type mul_out
 );
-  timeunit 1ns; timeprecision 1ps;
+  timeunit 1ns;
+  timeprecision 1ps;
 
   mul_reg_type r, rin;
   mul_reg_type v;
