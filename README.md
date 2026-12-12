@@ -44,12 +44,12 @@ rv-siios/
 │   ├── run.sh, run.ps1   synthesize and program from Linux bash or Windows PowerShell
 │   ├── upload.sh, upload.ps1   send a program to the boot loader from Linux bash or Windows PowerShell
 │   ├── rtl_files.tcl     reads rtl/files.f for the FPGA tools
-│   ├── quartus/          Altera Agilex 3 (A3CZ135BB18AE7S)
+│   ├── quartus/          Terasic DE23-Lite (Altera Agilex 3, A3CZ135BB18AE7S)
 │   │   ├── rtl/          top, SDRAM controller, board configure.sv and tim.sv
 │   │   ├── constraints/  pins.tcl, top.sdc
 │   │   ├── ip/           PLL
 │   │   └── synthesis.tcl
-│   └── vivado/           Xilinx Nexys 4 DDR (xc7a100t)
+│   └── vivado/           Digilent Nexys 4 DDR (AMD Artix-7, xc7a100tcsg324-1)
 │       ├── rtl/          top, DDR2 controller, board configure.sv and tim.sv
 │       ├── constraints/  top.xdc, ddr2.xdc
 │       ├── ip/           PLL
@@ -136,6 +136,11 @@ kernels `kernel-*`, `coremark`, `dhrystone` and `freertos`.
 
 ## FPGA
 
+| Board                | FPGA                            | Tool              | External memory |
+|----------------------|---------------------------------|-------------------|-----------------|
+| Digilent Nexys 4 DDR | AMD Artix-7 xc7a100tcsg324-1    | Vivado            | DDR2            |
+| Terasic DE23-Lite    | Altera Agilex 3 A3CZ135BB18AE7S | Quartus Prime Pro | SDRAM           |
+
 The FPGA scripts are run directly instead of through the Makefile, so they work
 the same way from the repository root in Linux bash and in Windows PowerShell
 (in fact from any directory). Everything they generate goes to `build/`.
@@ -213,23 +218,23 @@ Utilization after place and route with `fpga/<tool>/synthesis.tcl` (CPU at
 25 MHz). "Whole design" includes the SoC (bus, CLINT, UART, SPI, ROM, TIM) and
 the external memory controller; "CPU" is the core alone (`soc_comp/cpu_comp`).
 
-Xilinx Nexys 4 DDR (xc7a100tcsg324-1), Vivado 2026.1, worst setup slack 0.837 ns:
+Digilent Nexys 4 DDR (xc7a100tcsg324-1), Vivado 2026.1, worst setup slack 1.220 ns:
 
 | Resource | Whole design | CPU | Device |
 |----------|-------------:|----:|-------:|
-| LUTs | 4,368 | 3,599 | 63,400 |
+| LUTs | 4,276 | 3,289 | 63,400 |
 | LUTs as memory | 68 | 68 | 19,000 |
-| Registers (FFs) | 3,284 | 1,811 | 126,800 |
+| Registers (FFs) | 3,269 | 1,811 | 126,800 |
 | Block RAM (36 Kb tiles) | 32 | 0 | 135 |
 | DSP48E1 | 4 | 4 | 240 |
 
-Altera Agilex 3 (A3CZ135BB18AE7S), Quartus Prime Pro 26.3, worst setup slack 0.962 ns:
+Terasic DE23-Lite (A3CZ135BB18AE7S), Quartus Prime Pro 26.3, worst setup slack 1.493 ns:
 
 | Resource | Whole design | CPU | Device |
 |----------|-------------:|----:|-------:|
-| ALMs | 4,197 | 3,078 | 45,800 |
-| ALUTs | 5,958 | 4,396 | – |
-| Registers | 3,985 | 2,956 | – |
+| ALMs | 4,227 | 3,119 | 45,800 |
+| ALUTs | 5,802 | 4,323 | – |
+| Registers | 4,077 | 3,059 | – |
 | M20K blocks | 64 | 0 | 353 |
 | Block memory bits | 1,048,576 | 0 | 7,229,440 |
 | DSP blocks | 2 | 2 | 184 |
