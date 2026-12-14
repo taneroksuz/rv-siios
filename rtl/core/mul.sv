@@ -12,90 +12,67 @@ module mul #(
   timeunit 1ns;
   timeprecision 1ps;
 
-  mul_reg_type r, rin;
-  mul_reg_type v;
+  logic [0:0] high;
 
-  logic signed [32:0] op1;
-  logic signed [32:0] op2;
-
-  logic signed [65:0] result;
-
-  mul_op_type op;
-
-  logic [0:0] op1_signed;
-  logic [0:0] op2_signed;
+  assign high = mul_in.op.mulh | mul_in.op.mulhsu | mul_in.op.mulhu;
 
   generate
 
     if (MUL_PERFORMANCE == 0) begin
 
+      mul_reg_type r, rin;
+      mul_reg_type v;
+
+      logic [ 0:0] op1_neg;
+      logic [ 0:0] op2_neg;
+      logic [31:0] op1;
+      logic [ 0:0] last;
+      logic [63:0] addend1;
+      logic [31:0] addend2;
+      logic [63:0] sum;
+
       always_comb begin
 
         v = r;
 
+        op1_neg = (mul_in.op.muls | mul_in.op.mulh | mul_in.op.mulhsu) & mul_in.rdata1[31];
+        op2_neg = (mul_in.op.muls | mul_in.op.mulh) & mul_in.rdata2[31];
+        op1     = (mul_in.rdata1 ^ {32{op1_neg}}) + {31'b0, op1_neg};
+
+        last    = r.counter == 33;
+        addend1 = (last == 1) ? r.result ^ {64{r.negativ}} : {r.result[62:0], 1'b0};
+        addend2 = r.op2 & {32{~last & r.result[63]}};
+        sum     = addend1 + {32'b0, addend2} + {63'b0, last & r.negativ};
+
+        mul_out.result = 0;
+        mul_out.ready  = 0;
+
         case (r.counter)
           0: begin
-            v.op1        = mul_in.rdata1;
-            v.op2        = mul_in.rdata2;
-            v.op         = mul_in.op;
-            v.op1_signed = v.op.muls | v.op.mulh | v.op.mulhsu;
-            v.op2_signed = v.op.muls | v.op.mulh;
-            v.negativ    = 0;
-            v.mult       = v.op.muls | v.op.mulh | v.op.mulhsu | v.op.mulhu;
-            v.op1_neg    = 0;
-            if (v.op1_signed == 1 && v.op1[31] == 1) begin
-              v.negativ = ~v.negativ;
-              v.op1     = -v.op1;
-              v.op1_neg = 1;
-            end
-            if (v.op2_signed == 1 && v.op2[31] == 1) begin
-              v.negativ = ~v.negativ;
-              v.op2     = -v.op2;
-            end
+            v.op2     = (mul_in.rdata2 ^ {32{op2_neg}}) + {31'b0, op2_neg};
+            v.negativ = op1_neg ^ op2_neg;
+            v.high    = high;
             v.counter = 0;
-            for (int i = 31; i >= 0; i--) begin
-              if (v.op1[i] == 1) begin
+            for (int i = 31; i >= 0; i = i - 1) begin
+              if (op1[i] == 1) begin
                 break;
               end
-              v.counter = v.counter + 1;
+              v.counter = v.counter + 6'h1;
             end
-            if (v.mult == 1) begin
-              v.result = 0;
-            end
+            v.result  = {op1 << v.counter[4:0], 32'b0};
+            v.counter = v.counter + 6'h1;
             if (mul_in.enable == 0) begin
               v.counter = 0;
             end
-            else if (mul_in.enable == 1) begin
-              v.counter = v.counter + 1;
-            end
-            mul_out.result = 0;
-            mul_out.ready  = 0;
           end
           33: begin
-            if (v.negativ == 1) begin
-              if (v.mult == 1) begin
-                v.result = -v.result;
-              end
-            end
-            v.counter = 0;
-            if (v.op.muls == 1) begin
-              mul_out.result = v.result[31:0];
-            end
-            else if (v.op.mulh == 1 | v.op.mulhsu == 1 | v.op.mulhu == 1) begin
-              mul_out.result = v.result[63:32];
-            end
-            mul_out.ready = 1;
+            v.counter      = 0;
+            mul_out.result = (r.high == 1) ? sum[63:32] : sum[31:0];
+            mul_out.ready  = 1;
           end
           default: begin
-            if (v.mult == 1) begin
-              v.result = {v.result[63:0], 1'b0};
-              if (v.op1[32-v.counter] == 1) begin
-                v.result = v.result + {33'b0, v.op2};
-              end
-            end
-            v.counter      = v.counter + 1;
-            mul_out.result = 0;
-            mul_out.ready  = 0;
+            v.result  = sum;
+            v.counter = r.counter + 6'h1;
           end
         endcase
 
@@ -116,27 +93,20 @@ module mul #(
     end
     else if (MUL_PERFORMANCE == 1) begin
 
+      logic signed [32:0] op1;
+      logic signed [32:0] op2;
+
+      logic signed [65:0] result;
+
       always_comb begin
 
-        op1        = {1'b0, mul_in.rdata1};
-        op2        = {1'b0, mul_in.rdata2};
-        op         = mul_in.op;
-        op1_signed = op.muls | op.mulh | op.mulhsu;
-        op2_signed = op.muls | op.mulh;
-        if (op1_signed == 1) begin
-          op1[32] = op1[31];
-        end
-        if (op2_signed == 1) begin
-          op2[32] = op2[31];
-        end
+        op1 = {(mul_in.op.mulh | mul_in.op.mulhsu) & mul_in.rdata1[31], mul_in.rdata1};
+        op2 = {mul_in.op.mulh & mul_in.rdata2[31], mul_in.rdata2};
+
         result = op1 * op2;
-        if (op.muls == 1) begin
-          mul_out.result = result[31:0];
-        end
-        else begin
-          mul_out.result = result[63:32];
-        end
-        mul_out.ready = mul_in.enable;
+
+        mul_out.result = ({32{mul_in.op.muls}} & result[31:0]) | ({32{high}} & result[63:32]);
+        mul_out.ready  = mul_in.enable;
 
       end
 

@@ -185,39 +185,14 @@ module buffer_ctrl (
       v.count = v.count + W'(2);
     end
 
-    v.diff = 0;
-
     v.comp0 = ~(&v.rdata0[1:0]);
 
-    v.pc    = 0;
-    v.instr = 0;
-    v.ready = 0;
-    v.error = 0;
+    v.ready = ~buffer_in.stall & (v.count > v.align + {{W - 1{1'b0}}, ~v.comp0});
+    v.diff  = {{W - 2{1'b0}}, v.ready & ~v.comp0, v.ready & v.comp0};
 
-    if (v.comp0 == 1) begin
-      if (v.count > v.align) begin
-        v.pc    = v.pc_base;
-        v.instr = {16'b0, v.rdata0[15:0]};
-        v.error = v.rdata0[16];
-        v.ready = 1;
-        v.diff  = W'(1);
-      end
-    end
-    else begin
-      if (v.count > v.align + W'(1)) begin
-        v.pc    = v.pc_base;
-        v.instr = {v.rdata1[15:0], v.rdata0[15:0]};
-        v.error = v.rdata1[16] | v.rdata0[16];
-        v.ready = 1;
-        v.diff  = W'(2);
-      end
-    end
-
-    if (buffer_in.stall == 1) begin
-      v.diff  = 0;
-      v.ready = 0;
-      v.error = 0;
-    end
+    v.pc    = v.pc_base;
+    v.instr = {v.rdata1[15:0] & {16{~v.comp0}}, v.rdata0[15:0]};
+    v.error = v.rdata0[16] | (v.rdata1[16] & ~v.comp0);
 
     v.count   = v.count - v.diff;
     v.rid     = v.rid + v.diff;
@@ -230,7 +205,7 @@ module buffer_ctrl (
       v.stall = 0;
     end
 
-    buffer_out.pc    = v.ready ? v.pc : 0;
+    buffer_out.pc    = v.pc;
     buffer_out.instr = v.ready ? v.instr : 0;
     buffer_out.miss  = v.ready ? v.error : 0;
     buffer_out.done  = v.ready;

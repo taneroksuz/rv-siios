@@ -28,14 +28,12 @@ module soc (
   mem_in_type tim_in;
   mem_in_type spi_in;
   mem_in_type clint_in;
-  mem_in_type error_in;
   mem_in_type uart_in;
 
   mem_out_type rom_out;
   mem_out_type tim_out;
   mem_out_type spi_out;
   mem_out_type clint_out;
-  mem_out_type error_out;
   mem_out_type uart_out;
 
   logic [0:0] meip;

@@ -122,40 +122,15 @@ package wires;
   } div_out_type;
 
   typedef struct packed {
-    logic [31:0] data1;
-    logic [31:0] data2;
-    logic [31:0] op1;
     logic [31:0] op2;
-    logic [0:0]  op1_signed;
-    logic [0:0]  op2_signed;
     logic [0:0]  op1_neg;
-    logic [5:0]  counter;
-    logic [64:0] result;
-    logic [0:0]  division;
     logic [0:0]  negativ;
-    logic [0:0]  divisionbyzero;
-    logic [0:0]  overflow;
-    logic [0:0]  ready;
-    div_op_type  op;
+    logic [0:0]  remainder;
+    logic [5:0]  counter;
+    logic [63:0] result;
   } div_reg_type;
 
-  localparam div_reg_type init_div_reg = '{
-      data1 : 0,
-      data2 : 0,
-      op1 : 0,
-      op2 : 0,
-      op1_signed : 0,
-      op2_signed : 0,
-      op1_neg : 0,
-      counter : 0,
-      result : 0,
-      division : 0,
-      negativ : 0,
-      divisionbyzero : 0,
-      overflow : 0,
-      ready : 0,
-      op : init_div_op
-  };
+  localparam div_reg_type init_div_reg = '{op2 : 0, op1_neg : 0, negativ : 0, remainder : 0, counter : 0, result : 0};
 
   typedef struct packed {
     logic [31:0] rdata1;
@@ -170,33 +145,14 @@ package wires;
   } mul_out_type;
 
   typedef struct packed {
-    logic [31:0] op1;
     logic [31:0] op2;
-    logic [0:0]  op1_signed;
-    logic [0:0]  op2_signed;
-    logic [0:0]  op1_neg;
-    logic [5:0]  counter;
-    logic [64:0] result;
-    logic [0:0]  mult;
     logic [0:0]  negativ;
-    logic [0:0]  ready;
-    mul_op_type  op;
+    logic [0:0]  high;
+    logic [5:0]  counter;
+    logic [63:0] result;
   } mul_reg_type;
 
-  localparam mul_reg_type init_mul_reg = '{
-      op1 : 0,
-      op2 : 0,
-      op1_signed : 0,
-      op2_signed : 0,
-      op1_neg : 0,
-      counter : 0,
-      result : 0,
-      mult : 0,
-      negativ : 0,
-      ready : 0,
-      op : init_mul_op
-  };
-
+  localparam mul_reg_type init_mul_reg = '{op2 : 0, negativ : 0, high : 0, counter : 0, result : 0};
 
   typedef struct packed {
     logic [31:0] rdata1;
@@ -224,7 +180,6 @@ package wires;
     logic [3:0]  byteenable;
     logic [0:0]  exception;
     logic [7:0]  ecause;
-    logic [31:0] etval;
   } agu_out_type;
 
   typedef struct packed {
@@ -265,7 +220,6 @@ package wires;
 
   typedef struct packed {
     logic [31:0] instr;
-    logic [31:0] mcounteren;
     logic [1:0]  mode;
   } postdecoder_in_type;
 
@@ -675,7 +629,9 @@ package wires;
     logic [31:0] cwdata;
     logic [0:0]  mret;
     logic [0:0]  exception;
+    logic [0:0]  interruptible;
     logic [31:0] epc;
+    logic [31:0] npc;
     logic [7:0]  ecause;
     logic [31:0] etval;
   } csr_in_type;
@@ -686,7 +642,6 @@ package wires;
     logic [63:0] minstret;
     logic [31:0] mtvec;
     logic [31:0] mepc;
-    logic [31:0] mcounteren;
     logic [31:0] crdata;
     logic [1:0]  mode;
   } csr_out_type;

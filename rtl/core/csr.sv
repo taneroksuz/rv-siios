@@ -25,6 +25,8 @@ module csr (
 
   logic [63:0] incr;
 
+  logic [0:0] pending;
+
   always_comb begin
     if (csr_in.valid == 1) begin
       incr = 1;
@@ -32,6 +34,12 @@ module csr (
     else begin
       incr = 0;
     end
+  end
+
+  always_comb begin
+    pending = csr_machine_reg.mstatus.mie & csr_in.interruptible &
+        ((csr_machine_reg.mie.meie & csr_machine_reg.mip.meip) | (csr_machine_reg.mie.mtie & csr_machine_reg.mip.mtip) |
+         (csr_machine_reg.mie.msie & csr_machine_reg.mip.msip));
   end
 
   always_comb begin
@@ -136,12 +144,11 @@ module csr (
       csr_out.crdata = 0;
     end
 
-    csr_out.trap       = exception | interrupt;
-    csr_out.mret       = mret;
-    csr_out.mode       = mode;
-    csr_out.minstret   = csr_machine_reg.minstret;
-    csr_out.mepc       = csr_machine_reg.mepc;
-    csr_out.mcounteren = csr_machine_reg.mcounteren;
+    csr_out.trap     = exception | interrupt;
+    csr_out.mret     = mret;
+    csr_out.mode     = mode;
+    csr_out.minstret = csr_machine_reg.minstret;
+    csr_out.mepc     = csr_machine_reg.mepc;
     if (csr_machine_reg.mtvec[1:0] == 1 && csr_machine_reg.mcause[31] == 1) begin
       csr_out.mtvec = {(csr_machine_reg.mtvec[31:2] + {26'b0, csr_machine_reg.mcause[3:0]}), 2'b0};
     end
@@ -283,36 +290,13 @@ module csr (
         csr_machine_reg.mcause       <= {24'b0, csr_in.ecause};
         exception                    <= 1;
       end
-      else if (csr_machine_reg.mstatus.mie == 1 && csr_machine_reg.mie.meie == 1 && csr_machine_reg.mip.meip == 1 &&
-               csr_in.valid == 1) begin
+      else if (pending == 1) begin
         csr_machine_reg.mstatus.mpie <= csr_machine_reg.mstatus.mie;
         csr_machine_reg.mstatus.mie  <= 0;
         csr_machine_reg.mstatus.mpp  <= mode;
         mode                         <= m_mode;
-        csr_machine_reg.mepc         <= csr_in.epc;
-        csr_machine_reg.mtval        <= csr_in.etval;
-        csr_machine_reg.mcause       <= {1'b1, 23'b0, cause};
-        interrupt                    <= 1;
-      end
-      else if (csr_machine_reg.mstatus.mie == 1 && csr_machine_reg.mie.mtie == 1 && csr_machine_reg.mip.mtip == 1 &&
-               csr_in.valid == 1) begin
-        csr_machine_reg.mstatus.mpie <= csr_machine_reg.mstatus.mie;
-        csr_machine_reg.mstatus.mie  <= 0;
-        csr_machine_reg.mstatus.mpp  <= mode;
-        mode                         <= m_mode;
-        csr_machine_reg.mepc         <= csr_in.epc;
-        csr_machine_reg.mtval        <= csr_in.etval;
-        csr_machine_reg.mcause       <= {1'b1, 23'b0, cause};
-        interrupt                    <= 1;
-      end
-      else if (csr_machine_reg.mstatus.mie == 1 && csr_machine_reg.mie.msie == 1 && csr_machine_reg.mip.msip == 1 &&
-               csr_in.valid == 1) begin
-        csr_machine_reg.mstatus.mpie <= csr_machine_reg.mstatus.mie;
-        csr_machine_reg.mstatus.mie  <= 0;
-        csr_machine_reg.mstatus.mpp  <= mode;
-        mode                         <= m_mode;
-        csr_machine_reg.mepc         <= csr_in.epc;
-        csr_machine_reg.mtval        <= csr_in.etval;
+        csr_machine_reg.mepc         <= csr_in.npc;
+        csr_machine_reg.mtval        <= 0;
         csr_machine_reg.mcause       <= {1'b1, 23'b0, cause};
         interrupt                    <= 1;
       end

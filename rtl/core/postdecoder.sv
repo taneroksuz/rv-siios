@@ -9,7 +9,6 @@ module postdecoder (
   timeprecision 1ps;
 
   logic [31:0] instr;
-  logic [31:0] mcounteren;
   logic [ 1:0] mode;
 
   logic [31:0] imm_c;
@@ -53,14 +52,11 @@ module postdecoder (
   logic [0:0] nonzero_raddr1;
 
   logic [0:0] nonzero_imm_c;
-  logic [0:0] nonzero_imm_i;
-  logic [0:0] nonzero_imm_u;
 
   always_comb begin
 
-    instr      = postdecoder_in.instr;
-    mcounteren = postdecoder_in.mcounteren;
-    mode       = postdecoder_in.mode;
+    instr = postdecoder_in.instr;
+    mode  = postdecoder_in.mode;
 
     imm_c = {{27'h0}, instr[19:15]};
     imm_i = {{20{instr[31]}}, instr[31:20]};
@@ -104,8 +100,6 @@ module postdecoder (
     nonzero_raddr1 = |raddr1;
 
     nonzero_imm_c = |imm_c;
-    nonzero_imm_i = |imm_i;
-    nonzero_imm_u = |imm_u;
 
     case (opcode)
       opcode_lui: begin
@@ -299,10 +293,7 @@ module postdecoder (
     end
 
     if (csreg == 1) begin
-      if (mode < caddr[9:8] && caddr[11:8] == 4'hB && caddr[6:5] == 0 && mcounteren[caddr[4:0]] == 0) begin
-        valid = 0;
-      end
-      else if (mode < caddr[9:8]) begin
+      if (mode < caddr[9:8]) begin
         valid = 0;
       end
     end

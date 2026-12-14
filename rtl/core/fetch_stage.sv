@@ -225,7 +225,7 @@ module fetch_stage (
     v.instr.address      = agu_out.address;
     v.instr.byteenable   = agu_out.byteenable;
     v.instr.ecause       = agu_out.ecause;
-    v.instr.etval        = agu_out.etval;
+    v.instr.etval        = agu_out.address;
     v.instr.op.exception = agu_out.exception;
 
     if ((v.stall | csr_out.trap | csr_out.mret | clear) == 1) begin
@@ -233,20 +233,9 @@ module fetch_stage (
     end
 
     if (v.instr.op.exception == 1) begin
-      if (v.instr.op.load == 1) begin
-        v.instr.op.load = 0;
-        v.instr.op.wren = 0;
-      end
-      else if (v.instr.op.store == 1) begin
-        v.instr.op.store = 0;
-      end
-      else if (v.instr.op.jump == 1) begin
-        v.instr.op.jump = 0;
-        v.instr.op.wren = 0;
-      end
-      else begin
-        v.instr.op.exception = 0;
-      end
+      v.instr.op.load  = 0;
+      v.instr.op.store = 0;
+      v.instr.op.wren  = 0;
     end
 
     if (v.miss == 1) begin

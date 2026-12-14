@@ -68,9 +68,8 @@ module execute_stage (
 
     v.mode = csr_out.mode;
 
-    postdecoder_in.instr      = v.instr.instr;
-    postdecoder_in.mcounteren = csr_out.mcounteren;
-    postdecoder_in.mode       = v.mode;
+    postdecoder_in.instr = v.instr.instr;
+    postdecoder_in.mode  = v.mode;
 
     if (v.instr.op.valid == 0) begin
       v.instr.imm         = postdecoder_out.imm;
@@ -100,13 +99,6 @@ module execute_stage (
       v.instr.op.wren = 0;
     end
 
-    if (v.instr.op.rden1 == 0) begin
-      v.instr.rdata1 = 0;
-    end
-    if (v.instr.op.rden2 == 0) begin
-      v.instr.rdata2 = 0;
-    end
-
     v.instr.npc = v.instr.pc + ((v.instr.instr[1:0] == 2'b11) ? 4 : 2);
 
     if (v.instr.op.valid == 0) begin
@@ -134,13 +126,11 @@ module execute_stage (
 
     v.instr.crdata = csr_out.crdata;
 
-    alu_in.rdata1 = v.instr.rdata1;
+    alu_in.rdata1 = v.instr.rdata1 & {32{v.instr.op.rden1}};
     alu_in.rdata2 = v.instr.rdata2;
     alu_in.imm    = v.instr.imm;
     alu_in.sel    = v.instr.op.rden2;
     alu_in.alu_op = v.instr.alu_op;
-
-    v.instr.wdata = alu_out.res;
 
     csr_alu_in.cdata  = v.instr.crdata;
     csr_alu_in.rdata1 = v.instr.rdata1;
@@ -172,6 +162,7 @@ module execute_stage (
 
     v.instr.ldata = lsu_out.res;
 
+    v.instr.wdata = alu_out.res;
     if (v.instr.op.auipc == 1) begin
       v.instr.wdata = v.instr.address;
     end
@@ -217,9 +208,14 @@ module execute_stage (
       v.instr.etval        = r.instr.address;
     end
 
+    if ((csr_out.trap | csr_out.mret | clear) == 1) begin
+      v.stall    = 0;
+      v.instr.op = init_operation;
+    end
+
     v.instr.op_b = v.instr.op;
 
-    if ((v.stall | csr_out.trap | csr_out.mret | clear) == 1) begin
+    if (v.stall == 1) begin
       v.instr.op = init_operation;
     end
 
@@ -243,8 +239,11 @@ module execute_stage (
     csr_in.mret      = v.instr.op.mret;
     csr_in.exception = v.instr.op.exception;
     csr_in.epc       = v.instr.pc;
+    csr_in.npc       = (v.instr.op.jump == 1) ? v.instr.address : v.instr.npc;
     csr_in.ecause    = v.instr.ecause;
     csr_in.etval     = v.instr.etval;
+
+    csr_in.interruptible = v.instr.op.valid & ~(v.instr.op.csreg | v.instr.op.mret | (|a.f.instr.lsu_op));
 
     rin = v;
 
