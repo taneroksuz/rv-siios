@@ -105,7 +105,7 @@ module mul #(
 
         result = op1 * op2;
 
-        mul_out.result = ({32{mul_in.op.muls}} & result[31:0]) | ({32{high}} & result[63:32]);
+        mul_out.result = (mul_in.op.muls == 1) ? result[31:0] : result[63:32];
         mul_out.ready  = mul_in.enable;
 
       end

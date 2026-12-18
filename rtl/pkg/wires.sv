@@ -124,13 +124,22 @@ package wires;
   typedef struct packed {
     logic [31:0] op2;
     logic [0:0]  op1_neg;
+    logic [0:0]  op2_neg;
     logic [0:0]  negativ;
     logic [0:0]  remainder;
     logic [5:0]  counter;
     logic [63:0] result;
   } div_reg_type;
 
-  localparam div_reg_type init_div_reg = '{op2 : 0, op1_neg : 0, negativ : 0, remainder : 0, counter : 0, result : 0};
+  localparam div_reg_type init_div_reg = '{
+      op2 : 0,
+      op1_neg : 0,
+      op2_neg : 0,
+      negativ : 0,
+      remainder : 0,
+      counter : 0,
+      result : 0
+  };
 
   typedef struct packed {
     logic [31:0] rdata1;
