@@ -115,6 +115,7 @@ package constants;
   localparam [11:0] csr_uret = 12'h002;
   localparam [11:0] csr_sret = 12'h102;
   localparam [11:0] csr_mret = 12'h302;
+  localparam [11:0] csr_dret = 12'h7B2;
 
   localparam [11:0] csr_wfi = 12'h105;
 
@@ -191,9 +192,10 @@ package constants;
   localparam [11:0] csr_tdata3   = 12'h7A3;
   localparam [11:0] csr_tcontrol = 12'h7A5;
 
-  localparam [11:0] csr_dcsr     = 12'h7B0;
-  localparam [11:0] csr_dpc      = 12'h7B1;
-  localparam [11:0] csr_dscratch = 12'h7B2;
+  localparam [11:0] csr_dcsr      = 12'h7B0;
+  localparam [11:0] csr_dpc       = 12'h7B1;
+  localparam [11:0] csr_dscratch0 = 12'h7B2;
+  localparam [11:0] csr_dscratch1 = 12'h7B3;
 
   localparam [7:0] interrupt_user_soft    = 8'h00;
   localparam [7:0] interrupt_super_soft   = 8'h01;

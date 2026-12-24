@@ -244,7 +244,7 @@ module fetch_stage (
       v.instr.etval        = r.instr.pc;
     end
 
-    dmem_in.mem_valid = v.instr.op.load | v.instr.op.store;
+    dmem_in.mem_valid = (v.instr.op.load | v.instr.op.store) & ~(csr_out.step & d.f.done);
     dmem_in.mem_instr = 0;
     dmem_in.mem_mode  = v.mode;
     dmem_in.mem_addr  = v.instr.address;

@@ -226,6 +226,7 @@ module postdecoder (
             csr_ecall:  ecall = 1;
             csr_ebreak: ebreak = 1;
             csr_mret:   mret = 1;
+            csr_dret:   mret = 1;
             csr_wfi:    wfi = 1;
             default:    valid = 0;
           endcase

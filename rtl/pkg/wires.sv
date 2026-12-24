@@ -637,6 +637,8 @@ package wires;
     logic [11:0] craddr;
     logic [31:0] cwdata;
     logic [0:0]  mret;
+    logic [0:0]  dret;
+    logic [0:0]  retire;
     logic [0:0]  exception;
     logic [0:0]  interruptible;
     logic [31:0] epc;
@@ -653,6 +655,8 @@ package wires;
     logic [31:0] mepc;
     logic [31:0] crdata;
     logic [1:0]  mode;
+    logic [0:0]  dmode;
+    logic [0:0]  step;
   } csr_out_type;
 
   typedef struct packed {

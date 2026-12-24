@@ -12,12 +12,13 @@ A 2-stage single-issue in-order RV32IMC processor with a small SoC for simulatio
 - Von Neumann bus architecture
 - Unified tightly integrated memory (TIM)
 ### Peripheral
-- Wishbone B4 (pipelined) system bus, CPU and DMA controller as masters
+- Wishbone B4 (pipelined) system bus, CPU, DMA controller and debug module as masters
 - CLIC interrupt controller: 8 sources, 8 levels, preemption, threshold
 - CLINT with `mtime` and `mtimecmp`
 - 2 UARTs (115200 baud default, 8N1): UART0 loads programs, UART1 is the console
 - SPI master (modes 0-3), I2C master, 32-bit GPIO, 4-channel PWM
 - Watchdog timer, single-channel DMA controller
+- RISC-V debug module (Debug Specification 1.0) with a JTAG port for OpenOCD and GDB
 
 ## Repository layout
 
@@ -47,6 +48,7 @@ rv-siios/
 │   ├── run.sh, run.ps1   synthesize and program from Linux bash or Windows PowerShell
 │   ├── upload.sh, upload.ps1   send a program to the boot loader from Linux bash or Windows PowerShell
 │   ├── rtl_files.tcl     reads rtl/files.f for the FPGA tools
+│   ├── openocd.cfg       OpenOCD target configuration of the JTAG port
 │   ├── quartus/          Terasic DE23-Lite (Altera Agilex 3, A3CZ135BB18AE7S)
 │   │   ├── rtl/          top, SDRAM controller, board configure.sv and tim.sv
 │   │   ├── constraints/  pins.tcl, top.sdc
@@ -210,6 +212,7 @@ If PowerShell refuses to run scripts, start them with
 | TIM    | `0x10000000` | 1 MiB  | code and data of the running program |
 | RAM    | `0x80000000` | 1 MiB  | external memory, programs are loaded here |
 | tohost | `0x90000000` |        | end of simulation (testbench only) |
+| DEBUG  | `0xFFFFF800` | 2 KiB  | debug module, executed by the hart in debug mode |
 
 The map is defined once in `rtl/pkg/memory_map.sv`. An access to an unmapped
 address ends with a Wishbone error, which the core reports as an access fault.
@@ -221,8 +224,8 @@ Sizes and the clock frequencies are set in `rtl/configure.sv` and in the
 The SoC bus is Wishbone B4 in pipelined mode (`rtl/pkg/wishbone.sv`): `cyc`,
 `stb`, `we`, `sel`, `adr`, `dat` from the master, `ack`, `err`, `stall`, `dat`
 from the slave. `wb_master.sv` turns the core's memory requests into Wishbone
-cycles, `wb_arbiter.sv` shares the bus between the core and the DMA controller
-(round robin per transfer), and `wb_decoder.sv` selects the slave from the
+cycles, `wb_arbiter.sv` shares the bus between the core, the DMA controller and
+the system bus access of the debug module (round robin per transfer), and `wb_decoder.sv` selects the slave from the
 memory map. Each master has at most one transfer outstanding; every slave
 accepts a request at once (`stall` is 0) and acknowledges it one or more cycles
 later. Registers are 32 bits wide at word addresses.
@@ -348,6 +351,38 @@ status:
   disables the interrupts again, sets `mtvec` and the registers it used back
   to 0, executes `fence.i` and jumps to the program.
 
+## Debug
+
+The SoC has a RISC-V debug module (`rtl/soc/dm.sv`, Debug Specification 1.0)
+behind a JTAG test access port (`rtl/soc/dtm.sv`: instruction register of 5
+bits, IDCODE `0x00010001`, `dtmcs` and `dmi`). The debugger can halt, resume
+and single-step the hart, read and write the integer registers and the CSRs
+with abstract commands, run a 4-word program buffer (memory through the core)
+and access memory over the system bus (8, 16 and 32 bits). There are no hardware
+triggers; GDB sets software breakpoints (`ebreak`, which enters debug mode
+because OpenOCD sets `dcsr.ebreakm`). `ndmreset` resets the SoC except the
+debug module and the JTAG port; a halt request held during the reset halts the
+hart right after it (`monitor reset halt`), and so does `resethaltreq` until
+the debugger clears it.
+
+The core has a debug mode with `dcsr`, `dpc`, `dscratch0`, `dscratch1` and
+`dret`. In debug mode it executes the code of the debug module at
+`0xFFFFF800`, at the top of the address space, so that this code reaches the
+debug module relative to `x0` and only saves `s0` in `dscratch0`; abstract CSR
+accesses keep `s0` in `dscratch1`. Interrupts
+are disabled in debug mode and while single-stepping.
+
+The TAP samples TCK, TMS and TDI with the CPU clock, so TCK must stay below
+`CPU_FREQ / 8` (3 MHz at 25 MHz); `fpga/openocd.cfg` sets 1 MHz. Connect a JTAG
+adapter to the pins in [Board connections](#board-connections), start OpenOCD
+with the interface file of the adapter and `fpga/openocd.cfg`, then GDB, which
+loads the program into the RAM and starts it:
+
+```console
+openocd -f interface/ftdi/<adapter>.cfg -f fpga/openocd.cfg
+riscv-none-elf-gdb build/riscv/coremark.riscv -ex "target extended-remote :3333" -ex "monitor reset halt" -ex load -ex continue
+```
+
 ## Board connections
 
 | Signal | Nexys 4 DDR | DE23-Lite |
@@ -357,8 +392,19 @@ status:
 | SPI | Pmod JB: 1 SS, 2 MOSI, 3 MISO, 4 SCLK | GPIO header: `GPIO_D[2]` SS, `[3]` MOSI, `[4]` MISO, `[5]` SCLK |
 | I2C | Pmod JC: 3 SCL, 4 SDA, internal pull-ups | on-board I2C bus of the HDMI transmitter and the ADC (`FPGA_I2C_SCL`, `FPGA_I2C_SDA`) |
 | PWM 0-3 | Pmod JD 1-4 | GPIO header: `GPIO_D[6]` to `GPIO_D[9]` |
-| GPIO inputs | 15:0 switches, 20:16 buttons C, U, L, R, D | 9:0 switches, 12:10 KEY[3:1] (pressed = 1) |
-| GPIO outputs | 15:0 LEDs | 9:0 LEDR |
+| GPIO 0-15 | Pmod JB 7-10 (0-3), JC 7-10 (4-7), JD 7-10 (8-11), JXADC 1-4 (12-15) | GPIO header: `GPIO_D[14]` to `GPIO_D[29]` |
+| JTAG (debug) | Pmod JA: 7 TCK, 8 TMS, 9 TDI, 10 TDO | GPIO header: `GPIO_D[10]` TCK, `[11]` TMS, `[12]` TDI, `[13]` TDO |
+
+The top-level ports in `fpga/<tool>/rtl/top.sv` and the constraint files use
+the port names of the SoC (`uart1_tx`, `spi_sclk`, `i2c_scl`, `gpio[0]`,
+`pwm_o[0]`, `jtag_tck`, ...) and of the memory controller (`ddr2_*`,
+`sdram_*`); the constraint files hold only the pins the design uses. `reset` is
+`CPU_RESETN` on the Nexys 4 DDR and `KEY[0]` on the DE23-Lite, `ddr2_complete`
+(LED16 blue) lights when the DDR2 memory is calibrated.
+
+GPIO 16-31 have no pins on either board. A GPIO pin is driven when its bit in
+`OE` is set and otherwise is an input. The switches, buttons and other LEDs are
+not used.
 
 On the DE23-Lite, UART1 needs a 3.3 V USB-UART adapter on the GPIO header
 (`GPIO_D[0]` is the FPGA's TX).
@@ -376,26 +422,26 @@ cpu-benchmark, 10 iterations):
 ## FPGA resources
 
 Utilization after place and route with `fpga/<tool>/synthesis.tcl` (CPU at
-25 MHz). "Whole design" includes the SoC (bus, CLIC, CLINT, peripherals, ROM, TIM) and
+25 MHz). "Whole design" includes the SoC (bus, CLIC, CLINT, peripherals, debug module, ROM, TIM) and
 the external memory controller; "CPU" is the core alone (`soc_comp/cpu_comp`).
 
-Digilent Nexys 4 DDR (xc7a100tcsg324-1), Vivado 2026.1, worst setup slack 0.894 ns:
+Digilent Nexys 4 DDR (xc7a100tcsg324-1), Vivado 2026.1, worst setup slack 1.676 ns:
 
 | Resource | Whole design | CPU | Device |
 |----------|-------------:|----:|-------:|
-| LUTs | 4,938 | 2,474 | 63,400 |
+| LUTs | 5,833 | 2,765 | 63,400 |
 | LUTs as memory | 68 | 68 | 19,000 |
-| Registers (FFs) | 4,501 | 1,730 | 126,800 |
+| Registers (FFs) | 5,103 | 1,870 | 126,800 |
 | Block RAM (36 Kb tiles) | 32.5 | 0 | 135 |
 | DSP48E1 | 4 | 4 | 240 |
 
-Terasic DE23-Lite (A3CZ135BB18AE7S), Quartus Prime Pro 26.3, worst setup slack 1.779 ns:
+Terasic DE23-Lite (A3CZ135BB18AE7S), Quartus Prime Pro 26.3, worst setup slack 1.756 ns:
 
 | Resource | Whole design | CPU | Device |
 |----------|-------------:|----:|-------:|
-| ALMs | 5,247 | 2,824 | 45,800 |
-| ALUTs | 7,047 | 3,768 | – |
-| Registers | 5,342 | 2,981 | – |
+| ALMs | 5,937 | 2,977 | 45,800 |
+| ALUTs | 8,039 | 4,066 | – |
+| Registers | 5,844 | 3,031 | – |
 | M20K blocks | 64 | 0 | 353 |
 | Block memory bits | 1,048,576 | 0 | 7,229,440 |
 | DSP blocks | 2 | 2 | 184 |

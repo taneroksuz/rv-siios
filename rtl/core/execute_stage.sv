@@ -116,6 +116,12 @@ module execute_stage (
       v.instr.ecause       = except_env_call_mach;
       v.instr.etval        = v.instr.instr;
     end
+    else if (v.instr.op.mret == 1 && v.instr.caddr == csr_dret && csr_out.dmode == 0) begin
+      v.instr.op.exception = 1;
+      v.instr.op.mret      = 0;
+      v.instr.ecause       = except_illegal_instruction;
+      v.instr.etval        = v.instr.instr;
+    end
 
     if (v.done == 0) begin
       v.instr.op.exception = 0;
@@ -237,6 +243,8 @@ module execute_stage (
     csr_in.cwdata = v.instr.cwdata;
 
     csr_in.mret      = v.instr.op.mret;
+    csr_in.dret      = v.instr.op.mret & (v.instr.caddr == csr_dret);
+    csr_in.retire    = v.done & (v.instr.op.valid | v.instr.op.nop);
     csr_in.exception = v.instr.op.exception;
     csr_in.epc       = v.instr.pc;
     csr_in.npc       = (v.instr.op.jump == 1) ? v.instr.address : v.instr.npc;

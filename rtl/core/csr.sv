@@ -1,5 +1,6 @@
 import constants::*;
 import wires::*;
+import memory_map::*;
 
 module csr (
   input  logic               reset,
@@ -9,7 +10,8 @@ module csr (
   input  logic        [ 0:0] meip,
   input  logic        [ 0:0] msip,
   input  logic        [ 0:0] mtip,
-  input  logic        [63:0] mtime
+  input  logic        [63:0] mtime,
+  input  logic        [ 0:0] haltreq
 );
   timeunit 1ns;
   timeprecision 1ps;
@@ -27,6 +29,22 @@ module csr (
 
   logic [0:0] pending;
 
+  logic [ 0:0] dmode = 0;
+  logic [ 1:0] dtrap = 0;
+  logic [ 0:0] dret = 0;
+  logic [ 0:0] ebreakm = 0;
+  logic [ 0:0] ebreaku = 0;
+  logic [ 0:0] step = 0;
+  logic [ 2:0] dcause = 0;
+  logic [ 1:0] prv = m_mode;
+  logic [31:0] dpc = 0;
+  logic [31:0] dscratch0 = 0;
+  logic [31:0] dscratch1 = 0;
+
+  logic [0:0] halt;
+  logic [0:0] single;
+  logic [0:0] ebreak;
+
   always_comb begin
     if (csr_in.valid == 1) begin
       incr = 1;
@@ -37,9 +55,12 @@ module csr (
   end
 
   always_comb begin
-    pending = csr_machine_reg.mstatus.mie & csr_in.interruptible &
+    pending = csr_machine_reg.mstatus.mie & csr_in.interruptible & ~dmode & ~step &
         ((csr_machine_reg.mie.meie & csr_machine_reg.mip.meip) | (csr_machine_reg.mie.mtie & csr_machine_reg.mip.mtip) |
          (csr_machine_reg.mie.msie & csr_machine_reg.mip.msip));
+    halt = haltreq & ~dmode & csr_in.interruptible;
+    single = step & ~dmode & csr_in.retire;
+    ebreak = (csr_in.ecause == except_breakpoint) & (mode == m_mode ? ebreakm : ebreaku);
   end
 
   always_comb begin
@@ -137,6 +158,10 @@ module csr (
         csr_pmpaddr13: csr_out.crdata = csr_machine_reg.pmpaddr[13];
         csr_pmpaddr14: csr_out.crdata = csr_machine_reg.pmpaddr[14];
         csr_pmpaddr15: csr_out.crdata = csr_machine_reg.pmpaddr[15];
+        csr_dcsr: csr_out.crdata = {4'd4, 12'b0, ebreakm, 2'b0, ebreaku, 3'b0, dcause, 3'b0, step, prv};
+        csr_dpc: csr_out.crdata = dpc;
+        csr_dscratch0: csr_out.crdata = dscratch0;
+        csr_dscratch1: csr_out.crdata = dscratch1;
         default: csr_out.crdata = 0;
       endcase
     end
@@ -148,8 +173,13 @@ module csr (
     csr_out.mret     = mret;
     csr_out.mode     = mode;
     csr_out.minstret = csr_machine_reg.minstret;
-    csr_out.mepc     = csr_machine_reg.mepc;
-    if (csr_machine_reg.mtvec[1:0] == 1 && csr_machine_reg.mcause[31] == 1) begin
+    csr_out.mepc     = dret ? dpc : csr_machine_reg.mepc;
+    csr_out.dmode    = dmode;
+    csr_out.step     = step & ~dmode;
+    if (dtrap != 0) begin
+      csr_out.mtvec = dtrap == 1 ? DEBUG_HALT : DEBUG_EXCEPTION;
+    end
+    else if (csr_machine_reg.mtvec[1:0] == 1 && csr_machine_reg.mcause[31] == 1) begin
       csr_out.mtvec = {(csr_machine_reg.mtvec[31:2] + {26'b0, csr_machine_reg.mcause[3:0]}), 2'b0};
     end
     else begin
@@ -167,6 +197,17 @@ module csr (
       interrupt       <= 0;
       cause           <= 0;
       mret            <= 0;
+      dmode           <= 0;
+      dtrap           <= 0;
+      dret            <= 0;
+      ebreakm         <= 0;
+      ebreaku         <= 0;
+      step            <= 0;
+      dcause          <= 0;
+      prv             <= m_mode;
+      dpc             <= 0;
+      dscratch0       <= 0;
+      dscratch1       <= 0;
     end
     else begin
       if (csr_in.cwren == 1) begin
@@ -242,6 +283,17 @@ module csr (
           csr_pmpaddr13:     csr_machine_reg.pmpaddr[13] <= csr_in.cwdata;
           csr_pmpaddr14:     csr_machine_reg.pmpaddr[14] <= csr_in.cwdata;
           csr_pmpaddr15:     csr_machine_reg.pmpaddr[15] <= csr_in.cwdata;
+          csr_dcsr: begin
+            ebreakm <= csr_in.cwdata[15];
+            ebreaku <= csr_in.cwdata[12];
+            step    <= csr_in.cwdata[2];
+            if (csr_in.cwdata[1:0] == m_mode || csr_in.cwdata[1:0] == u_mode) begin
+              prv <= csr_in.cwdata[1:0];
+            end
+          end
+          csr_dpc:           dpc <= {csr_in.cwdata[31:1], 1'b0};
+          csr_dscratch0:     dscratch0 <= csr_in.cwdata;
+          csr_dscratch1:     dscratch1 <= csr_in.cwdata;
           default:           ;
         endcase
       end
@@ -279,8 +331,22 @@ module csr (
 
       exception <= 0;
       interrupt <= 0;
+      dtrap     <= 0;
 
-      if (csr_in.exception == 1) begin
+      if (csr_in.exception == 1 && dmode == 1) begin
+        dtrap     <= csr_in.ecause == except_breakpoint ? 2'd1 : 2'd2;
+        exception <= 1;
+      end
+      else if (csr_in.exception == 1 && ebreak == 1) begin
+        dpc       <= csr_in.epc;
+        dcause    <= 1;
+        prv       <= mode;
+        mode      <= m_mode;
+        dmode     <= 1;
+        dtrap     <= 1;
+        exception <= 1;
+      end
+      else if (csr_in.exception == 1) begin
         csr_machine_reg.mstatus.mpie <= csr_machine_reg.mstatus.mie;
         csr_machine_reg.mstatus.mie  <= 0;
         csr_machine_reg.mstatus.mpp  <= mode;
@@ -289,6 +355,22 @@ module csr (
         csr_machine_reg.mtval        <= csr_in.etval;
         csr_machine_reg.mcause       <= {24'b0, csr_in.ecause};
         exception                    <= 1;
+        if (step == 1) begin
+          dpc    <= {csr_machine_reg.mtvec[31:2], 2'b0};
+          dcause <= 4;
+          prv    <= m_mode;
+          dmode  <= 1;
+          dtrap  <= 1;
+        end
+      end
+      else if ((halt | single) == 1) begin
+        dpc       <= csr_in.mret ? csr_machine_reg.mepc : csr_in.npc;
+        dcause    <= halt ? 3'd3 : 3'd4;
+        prv       <= csr_in.mret ? csr_machine_reg.mstatus.mpp : mode;
+        mode      <= m_mode;
+        dmode     <= 1;
+        dtrap     <= 1;
+        interrupt <= 1;
       end
       else if (pending == 1) begin
         csr_machine_reg.mstatus.mpie <= csr_machine_reg.mstatus.mie;
@@ -302,13 +384,22 @@ module csr (
       end
 
       mret <= 0;
+      dret <= 0;
 
-      if (csr_in.mret == 1) begin
+      if (csr_in.dret == 1) begin
+        mode  <= prv;
+        dmode <= 0;
+        dret  <= 1;
+        mret  <= 1;
+      end
+      else if (csr_in.mret == 1) begin
         csr_machine_reg.mstatus.mie  <= csr_machine_reg.mstatus.mpie;
         csr_machine_reg.mstatus.mpie <= 1;
-        mode                         <= csr_machine_reg.mstatus.mpp;
         csr_machine_reg.mstatus.mpp  <= u_mode;
-        mret                         <= 1;
+        if (single == 0) begin
+          mode <= csr_machine_reg.mstatus.mpp;
+          mret <= 1;
+        end
       end
 
     end
