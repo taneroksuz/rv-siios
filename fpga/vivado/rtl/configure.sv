@@ -13,35 +13,20 @@ package configure;
 
   localparam RAM_DEPTH = 1;
 
-  localparam ROM_BASE = 32'h00000000;
-  localparam ROM_MASK = 32'hFFFFFF00;
-
-  localparam SPI_BASE = 32'h00100000;
-  localparam SPI_MASK = 32'hFFF00000;
-
-  localparam UART_BASE = 32'h01000000;
-  localparam UART_MASK = 32'hFFFFFFF8;
-
-  localparam CLINT_BASE = 32'h02000000;
-  localparam CLINT_MASK = 32'hFFFF0000;
-
-  localparam TIM_BASE = 32'h10000000;
-  localparam TIM_MASK = 32'hFFF00000;
-
-  localparam RAM_BASE = 32'h80000000;
-  localparam RAM_MASK = 32'hFFF00000;
-
   localparam SYS_FREQ = 100000000;  // 100MHz
 
   localparam CPU_FREQ = 25000000;  // 25MHz
   localparam PER_FREQ = 5000000;   // 5MHz
   localparam RTC_FREQ = 1000000;   // 1MHz
+  localparam I2C_FREQ = 100000;    // 100kHz
   localparam BAUDRATE = 115200;
 
   localparam CLK_DIVIDER_CPU = SYS_FREQ / CPU_FREQ;
-  localparam CLK_DIVIDER_PER = SYS_FREQ / PER_FREQ;
+  localparam CLK_DIVIDER_PER = CPU_FREQ / (2 * PER_FREQ);
+  localparam CLK_DIVIDER_I2C = CPU_FREQ / (4 * I2C_FREQ);
   localparam CLK_DIVIDER_RTC = CPU_FREQ / RTC_FREQ;
   localparam CLK_DIVIDER_BIT = CPU_FREQ / BAUDRATE;
+  localparam WDT_TIMEOUT     = CPU_FREQ;
 
   localparam DDR2_REF_FREQ = 200000000;  // 200MHz
   localparam DDR2_MEM_FREQ = 125000000;  // 125MHz

@@ -22,7 +22,7 @@ package tim_wires;
 endpackage
 
 import configure::*;
-import wires::*;
+import wishbone::*;
 import tim_wires::*;
 
 module tim_ram (
@@ -87,8 +87,8 @@ module tim_ctrl (
   input  logic            clock,
   input  tim_ram_out_type dvec_out,
   output tim_ram_in_type  dvec_in,
-  input  mem_in_type      tim_in,
-  output mem_out_type     tim_out
+  input  wb_in_type       tim_in,
+  output wb_out_type      tim_out
 );
   timeunit 1ns;
   timeprecision 1ps;
@@ -112,11 +112,11 @@ module tim_ctrl (
     v.valid = 0;
     v.strb  = 0;
 
-    if (tim_in.mem_valid == 1) begin
-      v.valid = tim_in.mem_valid;
-      v.strb  = tim_in.mem_wstrb;
-      v.data  = tim_in.mem_wdata;
-      v.did   = tim_in.mem_addr[(TADDR+1):2];
+    if (tim_in.cyc == 1 && tim_in.stb == 1) begin
+      v.valid = 1;
+      v.strb  = tim_in.we ? tim_in.sel : 4'h0;
+      v.data  = tim_in.dat;
+      v.did   = tim_in.adr[(TADDR+1):2];
     end
 
     dvec_in = init_tim_ram_in;
@@ -128,9 +128,10 @@ module tim_ctrl (
 
     rin = v;
 
-    tim_out.mem_rdata = dvec_out.data;
-    tim_out.mem_error = 0;
-    tim_out.mem_ready = r.valid;
+    tim_out.dat   = dvec_out.data;
+    tim_out.err   = 0;
+    tim_out.stall = 0;
+    tim_out.ack   = r.valid;
 
   end
 
@@ -146,10 +147,10 @@ module tim_ctrl (
 endmodule
 
 module tim (
-  input  logic        reset,
-  input  logic        clock,
-  input  mem_in_type  tim_in,
-  output mem_out_type tim_out
+  input  logic       reset,
+  input  logic       clock,
+  input  wb_in_type  tim_in,
+  output wb_out_type tim_out
 );
   timeunit 1ns;
   timeprecision 1ps;

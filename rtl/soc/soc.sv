@@ -1,54 +1,111 @@
 import configure::*;
 import wires::*;
+import wishbone::*;
+import memory_map::*;
 
 module soc (
-  input               reset,
-  input               clear,
-  input               clock,
-  output              sclk,
-  output              mosi,
-  input               miso,
-  output              ss,
-  input               rx,
-  output              tx,
-  input  mem_out_type ram_out,
-  output mem_in_type  ram_in
+  input  logic              reset,
+  input  logic              clear,
+  input  logic              clock,
+  input  logic              boot,
+  input  logic              uart0_rx,
+  output logic              uart0_tx,
+  input  logic              uart1_rx,
+  output logic              uart1_tx,
+  output logic              spi_sclk,
+  output logic              spi_mosi,
+  input  logic              spi_miso,
+  output logic              spi_ss,
+  input  logic              i2c_scl_i,
+  input  logic              i2c_sda_i,
+  output logic              i2c_scl_oe,
+  output logic              i2c_sda_oe,
+  input  logic       [31:0] gpio_i,
+  output logic       [31:0] gpio_o,
+  output logic       [31:0] gpio_oe,
+  output logic       [ 3:0] pwm_o,
+  output wb_in_type         ram_in,
+  input  wb_out_type        ram_out
 );
-
   timeunit 1ns;
   timeprecision 1ps;
 
-  mem_in_type imemory_in;
-  mem_in_type dmemory_in;
+  localparam ROM    = 0;
+  localparam CLINT  = 1;
+  localparam CLIC   = 2;
+  localparam UART0  = 3;
+  localparam UART1  = 4;
+  localparam SPI    = 5;
+  localparam I2C    = 6;
+  localparam GPIO   = 7;
+  localparam PWM    = 8;
+  localparam WDT    = 9;
+  localparam DMA    = 10;
+  localparam TIM    = 11;
+  localparam RAM    = 12;
+  localparam SLAVES = 13;
 
+  localparam logic [SLAVES-1:0][31:0] BASE = {
+    RAM_BASE,
+    TIM_BASE,
+    DMA_BASE,
+    WDT_BASE,
+    PWM_BASE,
+    GPIO_BASE,
+    I2C_BASE,
+    SPI_BASE,
+    UART1_BASE,
+    UART0_BASE,
+    CLIC_BASE,
+    CLINT_BASE,
+    ROM_BASE
+  };
+
+  localparam logic [SLAVES-1:0][31:0] MASK = {
+    RAM_MASK,
+    TIM_MASK,
+    IO_MASK,
+    IO_MASK,
+    IO_MASK,
+    IO_MASK,
+    IO_MASK,
+    IO_MASK,
+    IO_MASK,
+    IO_MASK,
+    CLIC_MASK,
+    CLINT_MASK,
+    ROM_MASK
+  };
+
+  logic [0:0] system_reset;
+  logic [0:0] system_clear;
+  logic [0:0] wdt_reset;
+
+  mem_in_type  imemory_in;
+  mem_in_type  dmemory_in;
   mem_out_type imemory_out;
   mem_out_type dmemory_out;
 
-  mem_in_type rom_in;
-  mem_in_type tim_in;
-  mem_in_type spi_in;
-  mem_in_type clint_in;
-  mem_in_type uart_in;
+  wb_in_type  master_in [       0:1];
+  wb_out_type master_out[       0:1];
+  wb_in_type  bus_in;
+  wb_out_type bus_out;
+  wb_in_type  slave_in  [0:SLAVES-1];
+  wb_out_type slave_out [0:SLAVES-1];
 
-  mem_out_type rom_out;
-  mem_out_type tim_out;
-  mem_out_type spi_out;
-  mem_out_type clint_out;
-  mem_out_type uart_out;
+  logic [IRQ_COUNT-1:0] irq;
+  logic [          0:0] meip;
+  logic [          0:0] msip;
+  logic [          0:0] mtip;
+  logic [         63:0] mtime;
+  logic [          2:0] dma_req;
 
-  logic [0:0] meip;
-  logic [0:0] msip;
-  logic [0:0] mtip;
-
-  logic [0:0] uart_irq;
-
-  logic [63:0] mtime;
-
-  assign meip = uart_irq;
+  assign system_reset = reset & ~wdt_reset;
+  assign system_clear = clear | wdt_reset;
 
   cpu cpu_comp (
-    .reset      (reset),
-    .clear      (clear),
+    .reset      (system_reset),
+    .clear      (system_clear),
     .clock      (clock),
     .imemory_in (imemory_in),
     .imemory_out(imemory_out),
@@ -61,76 +118,181 @@ module soc (
   );
 
   bus bus_comp (
-    .reset      (reset),
-    .clear      (clear),
+    .reset      (system_reset),
     .clock      (clock),
     .imemory_in (imemory_in),
     .imemory_out(imemory_out),
     .dmemory_in (dmemory_in),
     .dmemory_out(dmemory_out),
-    .rom_in     (rom_in),
-    .tim_in     (tim_in),
-    .ram_in     (ram_in),
-    .spi_in     (spi_in),
-    .clint_in   (clint_in),
-    .uart_in    (uart_in),
-    .rom_out    (rom_out),
-    .tim_out    (tim_out),
-    .ram_out    (ram_out),
-    .spi_out    (spi_out),
-    .clint_out  (clint_out),
-    .uart_out   (uart_out)
+    .wb_in      (master_in[0]),
+    .wb_out     (master_out[0])
   );
 
-  tim tim_comp (
-    .reset  (reset),
-    .clock  (clock),
-    .tim_in (tim_in),
-    .tim_out(tim_out)
+  wb_arbiter wb_arbiter_comp (
+    .reset(system_reset),
+    .clock(clock),
+    .m_in (master_in),
+    .m_out(master_out),
+    .s_in (bus_in),
+    .s_out(bus_out)
+  );
+
+  wb_decoder #(
+    .N   (SLAVES),
+    .BASE(BASE),
+    .MASK(MASK)
+  ) wb_decoder_comp (
+    .reset(system_reset),
+    .clock(clock),
+    .m_in (bus_in),
+    .m_out(bus_out),
+    .s_in (slave_in),
+    .s_out(slave_out)
   );
 
   rom rom_comp (
-    .reset  (reset),
-    .clock  (clock),
-    .rom_in (rom_in),
-    .rom_out(rom_out)
+    .reset (system_reset),
+    .clock (clock),
+    .wb_in (slave_in[ROM]),
+    .wb_out(slave_out[ROM])
   );
 
   clint #(
     .CLOCK_RATE(CLK_DIVIDER_RTC)
   ) clint_comp (
-    .reset      (reset),
+    .reset      (system_reset),
     .clock      (clock),
-    .clint_in   (clint_in),
-    .clint_out  (clint_out),
+    .wb_in      (slave_in[CLINT]),
+    .wb_out     (slave_out[CLINT]),
+    .clint_mtime(mtime),
     .clint_msip (msip),
-    .clint_mtip (mtip),
-    .clint_mtime(mtime)
+    .clint_mtip (mtip)
+  );
+
+  clic #(
+    .SOURCES   (IRQ_COUNT),
+    .LEVEL_BITS(3)
+  ) clic_comp (
+    .reset    (system_reset),
+    .clock    (clock),
+    .wb_in    (slave_in[CLIC]),
+    .wb_out   (slave_out[CLIC]),
+    .clic_irq (irq),
+    .clic_meip(meip)
+  );
+
+  uart #(
+    .CLOCK_RATE(CLK_DIVIDER_BIT)
+  ) uart0_comp (
+    .reset        (system_reset),
+    .clock        (clock),
+    .wb_in        (slave_in[UART0]),
+    .wb_out       (slave_out[UART0]),
+    .uart_irq     (irq[IRQ_UART0]),
+    .uart_rx_valid(),
+    .uart_tx_ready(),
+    .rx           (uart0_rx),
+    .tx           (uart0_tx)
+  );
+
+  uart #(
+    .CLOCK_RATE(CLK_DIVIDER_BIT)
+  ) uart1_comp (
+    .reset        (system_reset),
+    .clock        (clock),
+    .wb_in        (slave_in[UART1]),
+    .wb_out       (slave_out[UART1]),
+    .uart_irq     (irq[IRQ_UART1]),
+    .uart_rx_valid(dma_req[0]),
+    .uart_tx_ready(dma_req[1]),
+    .rx           (uart1_rx),
+    .tx           (uart1_tx)
   );
 
   spi #(
     .CLOCK_RATE(CLK_DIVIDER_PER)
   ) spi_comp (
-    .reset  (reset),
-    .clock  (clock),
-    .spi_in (spi_in),
-    .spi_out(spi_out),
-    .sclk   (sclk),
-    .mosi   (mosi),
-    .miso   (miso),
-    .ss     (ss)
+    .reset   (system_reset),
+    .clock   (clock),
+    .wb_in   (slave_in[SPI]),
+    .wb_out  (slave_out[SPI]),
+    .spi_irq (irq[IRQ_SPI]),
+    .spi_idle(dma_req[2]),
+    .sclk    (spi_sclk),
+    .mosi    (spi_mosi),
+    .miso    (spi_miso),
+    .ss      (spi_ss)
   );
 
-  uart #(
-    .CLOCK_RATE(CLK_DIVIDER_BIT)
-  ) uart_comp (
-    .reset   (reset),
-    .clock   (clock),
-    .uart_in (uart_in),
-    .uart_out(uart_out),
-    .uart_irq(uart_irq),
-    .rx      (rx),
-    .tx      (tx)
+  i2c #(
+    .CLOCK_RATE(CLK_DIVIDER_I2C)
+  ) i2c_comp (
+    .reset  (system_reset),
+    .clock  (clock),
+    .wb_in  (slave_in[I2C]),
+    .wb_out (slave_out[I2C]),
+    .i2c_irq(irq[IRQ_I2C]),
+    .scl_i  (i2c_scl_i),
+    .sda_i  (i2c_sda_i),
+    .scl_oe (i2c_scl_oe),
+    .sda_oe (i2c_sda_oe)
   );
+
+  gpio #(
+    .WIDTH(32)
+  ) gpio_comp (
+    .reset   (system_reset),
+    .clock   (clock),
+    .wb_in   (slave_in[GPIO]),
+    .wb_out  (slave_out[GPIO]),
+    .gpio_irq(irq[IRQ_GPIO]),
+    .gpio_i  (gpio_i),
+    .gpio_o  (gpio_o),
+    .gpio_oe (gpio_oe)
+  );
+
+  pwm #(
+    .CHANNELS(4)
+  ) pwm_comp (
+    .reset  (system_reset),
+    .clock  (clock),
+    .wb_in  (slave_in[PWM]),
+    .wb_out (slave_out[PWM]),
+    .pwm_irq(irq[IRQ_PWM]),
+    .pwm_o  (pwm_o)
+  );
+
+  wdt #(
+    .TIMEOUT(WDT_TIMEOUT)
+  ) wdt_comp (
+    .reset    (reset),
+    .clock    (clock),
+    .wb_in    (slave_in[WDT]),
+    .wb_out   (slave_out[WDT]),
+    .wdt_irq  (irq[IRQ_WDT]),
+    .wdt_reset(wdt_reset),
+    .boot     (boot)
+  );
+
+  dma dma_comp (
+    .reset  (system_reset),
+    .clock  (clock),
+    .wb_in  (slave_in[DMA]),
+    .wb_out (slave_out[DMA]),
+    .dma_in (master_in[1]),
+    .dma_out(master_out[1]),
+    .dma_irq(irq[IRQ_DMA]),
+    .dma_req(dma_req)
+  );
+
+  tim tim_comp (
+    .reset  (system_reset),
+    .clock  (clock),
+    .tim_in (slave_in[TIM]),
+    .tim_out(slave_out[TIM])
+  );
+
+  assign ram_in         = slave_in[RAM];
+  assign slave_out[RAM] = ram_out;
 
 endmodule
