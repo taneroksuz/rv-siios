@@ -45,15 +45,13 @@ module soc (
   localparam PWM    = 8;
   localparam WDT    = 9;
   localparam DMA    = 10;
-  localparam TIM    = 11;
-  localparam RAM    = 12;
-  localparam DEBUG  = 13;
-  localparam SLAVES = 14;
+  localparam RAM    = 11;
+  localparam DEBUG  = 12;
+  localparam SLAVES = 13;
 
   localparam logic [SLAVES-1:0][31:0] BASE = {
     DEBUG_BASE,
     RAM_BASE,
-    TIM_BASE,
     DMA_BASE,
     WDT_BASE,
     PWM_BASE,
@@ -70,7 +68,6 @@ module soc (
   localparam logic [SLAVES-1:0][31:0] MASK = {
     DEBUG_MASK,
     RAM_MASK,
-    TIM_MASK,
     IO_MASK,
     IO_MASK,
     IO_MASK,
@@ -100,6 +97,11 @@ module soc (
   mem_in_type  dmemory_in;
   mem_out_type imemory_out;
   mem_out_type dmemory_out;
+
+  mem_in_type  tim0_in;
+  mem_in_type  tim1_in;
+  mem_out_type tim0_out;
+  mem_out_type tim1_out;
 
   wb_in_type  master_in [       0:2];
   wb_out_type master_out[       0:2];
@@ -142,6 +144,10 @@ module soc (
     .imemory_out(imemory_out),
     .dmemory_in (dmemory_in),
     .dmemory_out(dmemory_out),
+    .tim0_out   (tim0_out),
+    .tim1_out   (tim1_out),
+    .tim0_in    (tim0_in),
+    .tim1_in    (tim1_in),
     .wb_in      (master_in[0]),
     .wb_out     (master_out[0])
   );
@@ -306,10 +312,12 @@ module soc (
   );
 
   tim tim_comp (
-    .reset  (system_reset),
-    .clock  (clock),
-    .tim_in (slave_in[TIM]),
-    .tim_out(slave_out[TIM])
+    .reset   (system_reset),
+    .clock   (clock),
+    .tim0_in (tim0_in),
+    .tim1_in (tim1_in),
+    .tim0_out(tim0_out),
+    .tim1_out(tim1_out)
   );
 
   dtm dtm_comp (

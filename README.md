@@ -10,7 +10,7 @@ A 2-stage single-issue in-order RV32IMC processor with a small SoC for simulatio
 - Slow division unit
 ### Memory
 - Von Neumann bus architecture
-- Unified tightly integrated memory (TIM)
+- Unified tightly integrated memory (TIM), dual-ported for instructions and data, not on the system bus
 ### Peripheral
 - Wishbone B4 (pipelined) system bus, CPU, DMA controller and debug module as masters
 - CLIC interrupt controller: 8 sources, 8 levels, preemption, threshold
@@ -209,7 +209,7 @@ If PowerShell refuses to run scripts, start them with
 | PWM    | `0x03005000` | 4 KiB  | 4-channel PWM                    |
 | WDT    | `0x03006000` | 4 KiB  | watchdog timer                   |
 | DMA    | `0x03007000` | 4 KiB  | DMA controller                   |
-| TIM    | `0x10000000` | 1 MiB  | code and data of the running program |
+| TIM    | `0x10000000` | 1 MiB  | code and data of the running program, not on the bus |
 | RAM    | `0x80000000` | 1 MiB  | external memory, programs are loaded here |
 | tohost | `0x90000000` |        | end of simulation (testbench only) |
 | DEBUG  | `0xFFFFF800` | 2 KiB  | debug module, executed by the hart in debug mode |
@@ -223,12 +223,18 @@ Sizes and the clock frequencies are set in `rtl/configure.sv` and in the
 
 The SoC bus is Wishbone B4 in pipelined mode (`rtl/pkg/wishbone.sv`): `cyc`,
 `stb`, `we`, `sel`, `adr`, `dat` from the master, `ack`, `err`, `stall`, `dat`
-from the slave. `wb_master.sv` turns the core's memory requests into Wishbone
-cycles, `wb_arbiter.sv` shares the bus between the core, the DMA controller and
+from the slave. `wb_master.sv` registers the core's memory requests and drives
+them as Wishbone cycles one clock later, `wb_arbiter.sv` shares the bus between the core, the DMA controller and
 the system bus access of the debug module (round robin per transfer), and `wb_decoder.sv` selects the slave from the
 memory map. Each master has at most one transfer outstanding; every slave
 accepts a request at once (`stall` is 0) and acknowledges it one or more cycles
-later. Registers are 32 bits wide at word addresses.
+later, except the board memory: its clock-domain crossing (`cdc.sv`) holds
+`stall` while a transfer is outstanding. The crossing, the DDR2 controller and
+the SDRAM controller all use the Wishbone interface. Registers are 32 bits wide at word addresses.
+
+The core reaches the TIM directly, instruction fetches on one port and loads
+and stores on the other; the DMA controller reaches the RAM and the peripherals
+but not the TIM.
 
 ## Interrupts
 
@@ -421,8 +427,8 @@ cpu-benchmark, 10 iterations):
 
 | Benchmark | Result |
 |-----------|--------|
-| CoreMark  | 3.148 CoreMark/MHz |
-| Dhrystone | 1.237 DMIPS/MHz |
+| CoreMark  | 3.709 CoreMark/MHz |
+| Dhrystone | 1.513 DMIPS/MHz |
 
 ## FPGA resources
 
@@ -430,23 +436,23 @@ Utilization after place and route with `fpga/<tool>/synthesis.tcl` (CPU at
 25 MHz). "Whole design" includes the SoC (bus, CLIC, CLINT, peripherals, debug module, ROM, TIM) and
 the external memory controller; "CPU" is the core alone (`soc_comp/cpu_comp`).
 
-Digilent Nexys 4 DDR (xc7a100tcsg324-1), Vivado 2026.1, worst setup slack 2.118 ns:
+Digilent Nexys 4 DDR (xc7a100tcsg324-1), Vivado 2026.1, worst setup slack 2.254 ns:
 
 | Resource | Whole design | CPU | Device |
 |----------|-------------:|----:|-------:|
-| LUTs | 5,798 | 2,765 | 63,400 |
+| LUTs | 5,654 | 2,878 | 63,400 |
 | LUTs as memory | 68 | 68 | 19,000 |
-| Registers (FFs) | 5,107 | 1,870 | 126,800 |
+| Registers (FFs) | 5,134 | 1,870 | 126,800 |
 | Block RAM (36 Kb tiles) | 32.5 | 0 | 135 |
 | DSP48E1 | 4 | 4 | 240 |
 
-Terasic DE23-Lite (A3CZ135BB18AE7S), Quartus Prime Pro 26.3, worst setup slack 4.844 ns:
+Terasic DE23-Lite (A3CZ135BB18AE7S), Quartus Prime Pro 26.3, worst setup slack 4.623 ns:
 
 | Resource | Whole design | CPU | Device |
 |----------|-------------:|----:|-------:|
-| ALMs | 5,790 | 2,865 | 45,800 |
-| ALUTs | 8,024 | 4,018 | – |
-| Registers | 5,846 | 3,031 | – |
+| ALMs | 5,698 | 2,889 | 45,800 |
+| ALUTs | 8,074 | 4,071 | – |
+| Registers | 5,881 | 3,031 | – |
 | M20K blocks | 64 | 0 | 353 |
 | Block memory bits | 1,048,576 | 0 | 7,229,440 |
 | DSP blocks | 2 | 2 | 184 |
