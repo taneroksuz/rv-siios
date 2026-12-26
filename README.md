@@ -31,6 +31,69 @@ A 2-stage single-issue in-order RV32IMC processor with a small SoC for simulatio
 - Watchdog timer, single-channel DMA controller
 - RISC-V debug module (Debug Specification 1.0) with a JTAG port for OpenOCD and GDB
 
+## Pipeline
+
+```text
+  +------------------------------------------------------------------------+
+  | next PC: trap -> mtvec, mret -> mepc, taken jump/branch -> target,     |
+  |          fence -> next instruction, otherwise PC + 4                   |
+  +------------------------------------------------------------------------+
+    |
+    | 32-bit instruction read (TIM instruction port)
+    v
++=========================================== STAGE 1: FETCH ===========================================+
+|                                                                                                      |
+| +--------------------+   +--------------------------+   +--------------------------------------+     |
+| | instruction buffer |-->| predecoder: auipc, jal,  |-->| register file read (2 ports)         |     |
+| | 16-bit parcels,    |   |   jalr, branch, load,    |   | + forwarding from stage 2            |     |
+| | aligns compressed  |   |   store                  |   +--------------------------------------+     |
+| | and 32-bit instrs  |   | compressed decoder (C)   |          |                       |             |
+| +--------------------+   +--------------------------+          v                       v             |
+|                                               +-------------------------+  +---------------------+   |
+|                                               | BCU: branch compare     |  | AGU: load/store     |   |
+|                                               | taken branch, jal, jalr |  | address + misalign  |   |
+|                                               | redirect next PC        |  | check, jump target, |   |
+|                                               +-------------------------+  | auipc               |   |
+|                                                                            +---------------------+   |
+|                                                                                       |              |
+|                                                    load/store request (TIM data port) |              |
++======================================================================================================+
+    |                                                                                   |
+    v                                                                                   v
++========================================== STAGE 2: EXECUTE ==========================================+
+| postdecoder: lui, OP-IMM, OP, M, CSR, ecall, ebreak, mret, wfi, fence                                |
+|                                                                                                      |
+| +-------+  +---------------------------+  +--------------+  +-------------+  +-----------------+     |
+| |  ALU  |  | multiplier                |  | divider      |  | CSR read    |  | LSU: load data  |     |
+| |       |  | fast: single cycle        |  | iterative,   |  | + CSR ALU   |  | align, extend   |     |
+| |       |  | slow: iterative, stalls   |  | stalls       |  |             |  |                 |     |
+| +-------+  +---------------------------+  +--------------+  +-------------+  +-----------------+     |
+|     |                   |                        |                 |                  |              |
+|     +-------------------+------------+-----------+-----------------+------------------+              |
+|                                      |                                                               |
+|                                      v                                                               |
+|                           +---------------------+                                                    |
+|                           |  write-back select  |                                                    |
+|                           +---------------------+                                                    |
+|                                      |                                                               |
+|           +--------------------------+--------------------------+                                    |
+|           |                          |                          |                                    |
+|           v                          v                          v                                    |
+|   register file write       forwarding to stage 1      CSR write, exceptions, interrupts             |
+|                                                        trap / mret redirect next PC                  |
++======================================================================================================+
+```
+
+- Stage 1 fetches, decodes, reads the registers, resolves branches and jumps and sends the load or
+  store request. Stage 2 executes, receives the load data and writes the result back.
+- Instruction fetch and data access use the two ports of the unified TIM, or the system bus for
+  addresses outside the TIM.
+- A taken branch or jump, a trap, `mret` and `fence` clear the instruction buffer and restart fetch
+  at the new address.
+- The result of stage 2 is forwarded to the operand read of stage 1, so dependent instructions run
+  back to back. The slow multiplier, the divider and a load or store waiting for memory hold the
+  pipeline until they finish.
+
 ## Repository layout
 
 ```
